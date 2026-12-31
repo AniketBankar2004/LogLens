@@ -43,3 +43,5 @@ dist/
 
 # Jupyter
 .ipynb_checkpoints/
+# Local SQLite databases
+*.db
