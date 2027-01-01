@@ -19,10 +19,25 @@ TZ = DateTime(timezone=True)
 
 class Project(Base):
     __tablename__ = "projects"
+
     id: Mapped[int] = mapped_column(primary_key=True)
+
     name: Mapped[str] = mapped_column(String(100))
-    api_key_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
+
+    api_key_hash: Mapped[str] = mapped_column(
+        String(64), unique=True
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        TZ, server_default=func.now()
+    )
+
+    user: Mapped["User"] = relationship(back_populates="projects")
 
 class Log(Base):
     __tablename__ = "logs"
@@ -100,6 +115,10 @@ class User(Base):
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan"
+    )
+
+    projects: Mapped[list["Project"]] = relationship(
+        back_populates="user"
     )
 
 
