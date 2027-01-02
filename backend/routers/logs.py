@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from db import get_db
 from dependencies.auth import get_current_user
+from dependencies.api_key import get_current_project
 from models import Log, Project, User
-from schemas.logs import LogResponse
+from schemas.logs import LogResponse,LogIngestRequest
 
 
 router = APIRouter(
@@ -36,6 +37,42 @@ def verify_project_access(
 
     return project
 
+@router.post("", status_code=202)
+def ingest_log(
+    log_data: LogIngestRequest,
+    db: Session = Depends(get_db),
+    project: Project = Depends(get_current_project)
+):
+
+    new_log = Log(
+        project_id=project.id,
+        ts=log_data.ts,
+        service=log_data.service,
+        level=log_data.level,
+        message=log_data.message,
+        stack_trace=log_data.stack_trace,
+        attributes=log_data.attributes,
+        fingerprint=log_data.fingerprint
+    )
+
+    try:
+        db.add(new_log)
+        db.commit()
+        db.refresh(new_log)
+
+        return {
+            "message": "Log ingested successfully",
+            "log_id": new_log.id,
+            "received_at": new_log.received_at
+        }
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to ingest log"
+        )
 
 # 1. Get logs with pagination and filters
 @router.get("/", response_model=list[LogResponse])

@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from routers.logs import router as logs_router
 from routers.projects import router as project_router
+from routers.ingest import router as ingest_router
 from routers.auth import router as auth_router
 from db import Base, engine, get_db
 import models
@@ -50,6 +51,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(project_router)
 app.include_router(logs_router)
+app.include_router(ingest_router)
 
 @app.get("/health")
 def health(db: Session = Depends(get_db)):
