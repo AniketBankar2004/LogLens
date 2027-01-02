@@ -422,3 +422,114 @@ def test_cannot_access_another_users_project(
     )
 
     assert response.status_code == 404
+
+
+# Project usage tests
+
+def test_get_project_usage(client, log_test_data):
+    response = client.get(
+        f"/api/projects/{log_test_data['project_id']}/usage",
+        headers=auth_headers(log_test_data["token"])
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total_logs"] == 6
+    assert data["logs_by_level"] == {
+        "INFO": 2,
+        "ERROR": 2,
+        "WARNING": 1,
+        "DEBUG": 1
+    }
+
+    assert data["logs_by_service"] == {
+        "auth-service": 2,
+        "payment-service": 2,
+        "user-service": 2
+    }
+
+    assert data["first_log_at"] is not None
+    assert data["last_log_at"] is not None
+
+
+def test_get_project_usage_empty_project(client, db_session):
+    # Register and log in.
+    client.post(
+        "/api/auth/register",
+        json={
+            "name": "Empty Project User",
+            "email": "emptyusage@example.com",
+            "password": "TestPassword123"
+        }
+    )
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "emptyusage@example.com",
+            "password": "TestPassword123"
+        }
+    )
+
+    token = login_response.json()["access_token"]
+
+    user_id = client.get(
+        "/api/auth/me",
+        headers=auth_headers(token)
+    ).json()["id"]
+
+    project = Project(
+        name="Empty Project",
+        api_key_hash="test-api-key-hash",
+        user_id=user_id
+    )
+
+    db_session.add(project)
+    db_session.commit()
+    db_session.refresh(project)
+
+    response = client.get(
+        f"/api/projects/{project.id}/usage",
+        headers=auth_headers(token)
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total_logs"] == 0
+    assert data["logs_by_level"] == {}
+    assert data["logs_by_service"] == {}
+    assert data["first_log_at"] is None
+    assert data["last_log_at"] is None
+
+
+def test_cannot_access_another_users_usage(client, log_test_data):
+    client.post(
+        "/api/auth/register",
+        json={
+            "name": "Other Usage User",
+            "email": "otherusage@example.com",
+            "password": "TestPassword123"
+        }
+    )
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "otherusage@example.com",
+            "password": "TestPassword123"
+        }
+    )
+
+    other_token = login_response.json()["access_token"]
+
+    response = client.get(
+        f"/api/projects/{log_test_data['project_id']}/usage",
+        headers=auth_headers(other_token)
+    )
+
+    assert response.status_code == 404
+
