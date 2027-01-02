@@ -1,5 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import func
+from models import Project, User, Log
+from schemas.usage import ProjectUsageResponse
 from dependencies.auth import get_current_user
 from db import get_db
 from models import Project,User
@@ -193,3 +196,72 @@ def create_project(
             status_code=500,
             detail="Failed to create project"
         )
+
+@router.get(
+    "/{project_id}/usage",
+    response_model=ProjectUsageResponse
+)
+def get_project_usage(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Verify project ownership
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.user_id == current_user.id
+    ).first()
+
+    if not project:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found"
+        )
+
+    # Total logs and first/latest received timestamps
+    total_logs, first_log_at, last_log_at = db.query(
+        func.count(Log.id),
+        func.min(Log.received_at),
+        func.max(Log.received_at)
+    ).filter(
+        Log.project_id == project_id
+    ).one()
+
+    # Count logs by severity
+    level_results = db.query(
+        Log.level,
+        func.count(Log.id)
+    ).filter(
+        Log.project_id == project_id
+    ).group_by(
+        Log.level
+    ).all()
+
+    logs_by_level = {
+        level: count
+        for level, count in level_results
+    }
+
+    # Count logs by service
+    service_results = db.query(
+        Log.service,
+        func.count(Log.id)
+    ).filter(
+        Log.project_id == project_id
+    ).group_by(
+        Log.service
+    ).all()
+
+    logs_by_service = {
+        service: count
+        for service, count in service_results
+    }
+
+    return ProjectUsageResponse(
+        project_id=project_id,
+        total_logs=total_logs,
+        logs_by_level=logs_by_level,
+        logs_by_service=logs_by_service,
+        first_log_at=first_log_at,
+        last_log_at=last_log_at
+    )

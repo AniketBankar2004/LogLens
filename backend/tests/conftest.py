@@ -1,7 +1,7 @@
 
 import pytest
 from utils.rate_limiter import limiter
-
+from sqlalchemy import create_engine, event
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -28,6 +28,12 @@ def test_engine():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool
     )
+    
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
     # Create all application tables.
     Base.metadata.create_all(bind=engine)
