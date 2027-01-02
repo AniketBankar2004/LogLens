@@ -1,14 +1,24 @@
 
 import pytest
 from utils.rate_limiter import limiter
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.dialects.postgresql import JSONB
+
 from fastapi.testclient import TestClient
 
 from main import app
 from db import Base, get_db
-from models import User, RefreshToken
+import models
+
+
+# Allow PostgreSQL JSONB columns to work in SQLite tests.
+@compiles(JSONB, "sqlite")
+def compile_jsonb(element, compiler, **kw):
+    return "JSON"
 
 
 @pytest.fixture
@@ -19,14 +29,13 @@ def test_engine():
         poolclass=StaticPool
     )
 
-    # Create only authentication-related tables
-    User.__table__.create(bind=engine)
-    RefreshToken.__table__.create(bind=engine)
+    # Create all application tables.
+    Base.metadata.create_all(bind=engine)
 
     yield engine
 
-    User.__table__.drop(bind=engine)
-    RefreshToken.__table__.drop(bind=engine)
+    # Clean up all tables after the test.
+    Base.metadata.drop_all(bind=engine)
     engine.dispose()
 
 
