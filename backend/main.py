@@ -14,7 +14,7 @@ from routers.ingest import router as ingest_router
 from routers.auth import router as auth_router
 from db import Base, engine, get_db
 import models
-
+from routers.alerts import router as alert_router
 
 
 @asynccontextmanager
@@ -29,6 +29,7 @@ app.add_exception_handler(
     RateLimitExceeded,
     _rate_limit_exceeded_handler
 )
+app.include_router(alert_router)
 
 # Frontend origins allowed to communicate with this backend
 allowed_origins = [
@@ -53,7 +54,34 @@ app.include_router(project_router)
 app.include_router(logs_router)
 app.include_router(ingest_router)
 
+# Basic API health check (does not depend on database)
 @app.get("/health")
-def health(db: Session = Depends(get_db)):
-    db.execute(text("SELECT 1"))
-    return {"database": "ok"}
+def health():
+    return {
+        "status": "ok",
+        "service": "LogLens API"
+    }
+
+
+# Database health check
+@app.get("/health/db")
+def database_health(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+        return {
+            "status": "ok",
+            "database": "connected"
+        }
+    except Exception:
+        return {
+            "status": "error",
+            "database": "unavailable"
+        }
+
+@app.get("/health/worker")
+def worker_health():
+    return {
+        "status": "not_configured",
+        "worker": "not_implemented",
+        "message": "Background worker has not been implemented yet"
+    }
